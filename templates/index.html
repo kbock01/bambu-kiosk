@@ -53,7 +53,6 @@
                          data-slot-index="{{ slot_info.index }}"
                          {% if not slot_info.available %}aria-disabled="true" title="No spool loaded"{% endif %}>
                         <div class="color-indicator" style="background-color: {{ slot_info.color }}"></div>
-                        <span class="slot-name">{% if slot_info.available %}Slot {{ slot_id }}{% else %}Empty{% endif %}</span>
                     </div>
                     {% endfor %}
                 </div>

@@ -195,6 +195,7 @@ class FilamentTray:
     nozzle_temp_min: int
     xcam_info: str
     tray_uuid: str
+    n: Any | None = None
     cols: list[str] | None = None
 
     @cache
@@ -222,7 +223,25 @@ class FilamentTray:
         """
         keys = FilamentTray.keys()
         d = {k: v for k, v in d.items() if k in keys}
-
+        d = {
+            'tag_uid': '',
+            'tray_id_name': '',
+            'tray_info_idx': '',
+            'tray_type': '',
+            'tray_sub_brands': '',
+            'tray_color': '',
+            'tray_weight': '',
+            'tray_diameter': '',
+            'bed_temp_type': '',
+            'bed_temp': '',
+            'nozzle_temp_max': 0,
+            'nozzle_temp_min': 0,
+            'xcam_info': '',
+            'tray_uuid': '',
+            'n': None,
+            'cols': None,
+            **d,
+        }
         return FilamentTray(**d)
 
     @cached_property

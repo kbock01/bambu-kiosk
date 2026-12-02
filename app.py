@@ -173,11 +173,16 @@ def get_available_files():
     return sorted(files, key=lambda x: x['name'])
 
 def build_ams_slots(filament_trays):
-    """Build a stable four-slot view, marking trays without filament unavailable."""
+    """Build four physical AMS positions without shifting gaps between trays."""
     ams_slots = {}
+    tray_indices = {int(index) for index in filament_trays}
+    index_offset = 1 if AMS_TRAYS_PER_UNIT in tray_indices and 0 not in tray_indices else 0
     for tray_index in range(AMS_TRAYS_PER_UNIT):
-        tray = filament_trays.get(tray_index)
-        available = tray is not None and bool(tray.tray_info_idx or tray.tray_type)
+        tray = filament_trays.get(tray_index + index_offset)
+        available = tray is not None and (
+            tray.n is not None or
+            bool(tray.tray_info_idx or tray.tray_type or tray.tray_color)
+        )
         slot_number = tray_index + 1
         ams_slots[str(slot_number)] = {
             'index': tray_index,
