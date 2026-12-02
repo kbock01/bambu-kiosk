@@ -186,9 +186,19 @@ h2 {
     transition: all 0.3s ease;
 }
 
-.ams-slot:hover {
+.ams-slot:not(.unavailable):hover {
     transform: translateY(-5px);
     box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
+}
+
+.ams-slot.unavailable {
+    cursor: not-allowed;
+    opacity: 0.55;
+}
+
+.ams-slot.unavailable:hover {
+    transform: none;
+    box-shadow: none;
 }
 
 .ams-slot.selected {

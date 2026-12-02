@@ -19,6 +19,7 @@ app = Flask(__name__)
 app.config.from_object(Config)
 SETTINGS_PATH = Path(__file__).with_name('printer-settings.json')
 PRINTER_SETTING_KEYS = ('PRINTER_IP', 'PRINTER_SERIAL', 'PRINTER_ACCESS_CODE')
+AMS_TRAYS_PER_UNIT = 4
 
 def load_printer_settings():
     """Apply saved printer settings over environment defaults."""
@@ -171,6 +172,20 @@ def get_available_files():
 
     return sorted(files, key=lambda x: x['name'])
 
+def build_ams_slots(filament_trays):
+    """Build a stable four-slot view, marking trays without filament unavailable."""
+    ams_slots = {}
+    for tray_index in range(AMS_TRAYS_PER_UNIT):
+        tray = filament_trays.get(tray_index)
+        available = tray is not None and bool(tray.tray_info_idx or tray.tray_type)
+        slot_number = tray_index + 1
+        ams_slots[str(slot_number)] = {
+            'index': tray_index,
+            'available': available,
+            'color': ("#" + tray.tray_color) if available and tray.tray_color else '#FFFFFF'
+        }
+    return ams_slots
+
 @app.route('/')
 def index():
     """Main kiosk interface"""
@@ -181,17 +196,18 @@ def index():
     """Main kiosk interface"""
     files = get_available_files()
 
-    ams_slots = app.config['AMS_SLOTS']
+    ams_slots = {
+        slot_number: {
+            'index': int(slot_number) - 1,
+            'available': True,
+            'color': slot_info['color']
+        }
+        for slot_number, slot_info in app.config['AMS_SLOTS'].items()
+    }
     try:
         ams_hub = get_printer().ams_hub()
         filament_trays = ams_hub[0].filament_trays
-        ams_slots = {}
-        for idx, tray in filament_trays.items():
-            slot_number = idx + 1
-            ams_slots[str(slot_number)] = {
-                'name': tray.tray_id_name,
-                'color': ("#" + tray.tray_color) if tray.tray_color else '#FFFFFF'
-            }
+        ams_slots = build_ams_slots(filament_trays)
     except Exception:
         logger.warning('Printer unavailable while rendering kiosk', exc_info=True)
     return render_template('index.html',

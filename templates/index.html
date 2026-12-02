@@ -49,8 +49,11 @@
                 <h2>Select a color</h2>
                 <div class="ams-grid">
                     {% for slot_id, slot_info in ams_slots.items() %}
-                    <div class="ams-slot" data-slot="{{ slot_id }}">
+                    <div class="ams-slot{% if not slot_info.available %} unavailable{% endif %}"
+                         data-slot-index="{{ slot_info.index }}"
+                         {% if not slot_info.available %}aria-disabled="true" title="No spool loaded"{% endif %}>
                         <div class="color-indicator" style="background-color: {{ slot_info.color }}"></div>
+                        <span class="slot-name">{% if slot_info.available %}Slot {{ slot_id }}{% else %}Empty{% endif %}</span>
                     </div>
                     {% endfor %}
                 </div>

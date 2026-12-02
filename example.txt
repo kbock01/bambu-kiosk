@@ -819,7 +819,7 @@ SECRET_KEY=your-secret-key-here
 ```
 
 ## Installation & Setup
-
+SET PRINTER TO LAN MODE ONLY AND DEVELOPER MODE
 ### 1. Install on Android Tablet
 
 ```bash
@@ -847,7 +847,7 @@ python app.py
 
 For Android kiosk mode, use **Fully Kiosk Browser** or **Kiosk Browser Lockdown**:
 
-1. Install "Fully Kiosk Browser" from Play Store
+1. Install "Free Kiosk" from Play Store
 2. Configure it to launch on boot
 3. Set the URL to: `http://localhost:5000`
 4. Enable kiosk mode in settings

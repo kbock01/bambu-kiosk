@@ -40,7 +40,7 @@ function initializeEventListeners() {
     });
 
     // AMS slot selection
-    document.querySelectorAll('.ams-slot').forEach(slot => {
+    document.querySelectorAll('.ams-slot:not(.unavailable)').forEach(slot => {
         slot.addEventListener('click', function() {
             selectAmsSlot(this);
         });
@@ -124,7 +124,7 @@ function selectAmsSlot(slot) {
 
     // Select new slot
     slot.classList.add('selected');
-    selectedAmsSlot = slot.dataset.slot;
+    selectedAmsSlot = slot.dataset.slotIndex;
 
     // Show action buttons
     document.getElementById('actions-section').style.display = 'block';
@@ -158,7 +158,7 @@ async function startPrint() {
             },
             body: JSON.stringify({
                 filename: selectedFile,
-                ams_slot: selectedAmsSlot - 1
+                ams_slot: Number(selectedAmsSlot)
             })
         });
 
@@ -167,7 +167,8 @@ async function startPrint() {
         if (data.success) {
             // Show active print section
             document.getElementById('current-file').textContent = selectedFile;
-            document.getElementById('current-slot').textContent = `Slot ${selectedAmsSlot}`;
+            document.getElementById('current-slot').textContent =
+                `Slot ${Number(selectedAmsSlot) + 1}`;
             document.getElementById('active-print-section').style.display = 'block';
 
             // Hide selection sections
