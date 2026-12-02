@@ -35,6 +35,7 @@
                     {% for file in files %}
                     <div class="file-card" data-filename="{{ file.name }}">
                         <div class="file-icon"><img src="data:image/png;base64, {{ file.image_data }}" alt="Loaded Image"></div>
+                        <div class="file-display-name">{{ file.display_name }}</div>
                     </div>
                     {% endfor %}
                 </div>
@@ -71,6 +72,23 @@
             </section>
         </main>
     </div>
+
+    <dialog id="settings-dialog" aria-labelledby="settings-title">
+        <form id="settings-form">
+            <h2 id="settings-title">Printer Settings</h2>
+            <label for="settings-ip">Printer IP</label>
+            <input id="settings-ip" name="printer_ip" type="text" inputmode="decimal" required>
+            <label for="settings-serial">Printer Serial</label>
+            <input id="settings-serial" name="printer_serial" type="text" autocomplete="off" required>
+            <label for="settings-code">Printer Access Code</label>
+            <input id="settings-code" name="printer_access_code" type="password" autocomplete="off" placeholder="Leave blank to keep current code">
+            <p id="settings-error" role="alert" hidden></p>
+            <div class="settings-actions">
+                <button type="button" id="settings-cancel" class="btn btn-secondary">Cancel</button>
+                <button type="submit" id="settings-save" class="btn btn-primary">Save</button>
+            </div>
+        </form>
+    </dialog>
 
     <script src="{{ url_for('static', filename='js/main.js') }}"></script>
 </body>

@@ -9,9 +9,39 @@ import base64
 import sys
 from io import BytesIO
 import zipfile
+import ipaddress
+import json
+import re
+from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 app = Flask(__name__)
 app.config.from_object(Config)
+SETTINGS_PATH = Path(__file__).with_name('printer-settings.json')
+PRINTER_SETTING_KEYS = ('PRINTER_IP', 'PRINTER_SERIAL', 'PRINTER_ACCESS_CODE')
+
+def load_printer_settings():
+    """Apply saved printer settings over environment defaults."""
+    if SETTINGS_PATH.exists():
+        with SETTINGS_PATH.open(encoding='utf-8') as settings_file:
+            saved = json.load(settings_file)
+        app.config.update({key: saved[key] for key in PRINTER_SETTING_KEYS})
+
+def save_printer_settings(settings):
+    """Atomically persist the selected printer settings."""
+    temporary_path = None
+    try:
+        with NamedTemporaryFile('w', encoding='utf-8', dir=SETTINGS_PATH.parent,
+                                prefix='.printer-settings-', suffix='.tmp',
+                                delete=False) as settings_file:
+            temporary_path = Path(settings_file.name)
+            json.dump(settings, settings_file)
+        os.replace(temporary_path, SETTINGS_PATH)
+    finally:
+        if temporary_path is not None:
+            temporary_path.unlink(missing_ok=True)
+
+load_printer_settings()
 
 # Setup logging
 logging.basicConfig(level=logging.INFO)
@@ -20,6 +50,61 @@ logger = logging.getLogger(__name__)
 # Global printer instance
 printer = None
 printer_lock = threading.Lock()
+
+@app.route('/api/settings', methods=['GET', 'POST'])
+def printer_settings():
+    """Read public connection details or save and reconnect to a printer."""
+    global printer
+    if request.method == 'GET':
+        return jsonify({
+            'printer_ip': app.config['PRINTER_IP'],
+            'printer_serial': app.config['PRINTER_SERIAL'],
+        })
+
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({'error': 'Expected JSON settings'}), 400
+    ip = data.get('printer_ip')
+    serial = data.get('printer_serial')
+    code = data.get('printer_access_code')
+    if not isinstance(ip, str) or not isinstance(serial, str) or not isinstance(code, str):
+        return jsonify({'error': 'All settings must be text'}), 400
+    ip, serial, code = ip.strip(), serial.strip(), code.strip()
+    try:
+        ipaddress.ip_address(ip)
+    except ValueError:
+        return jsonify({'error': 'Enter a valid printer IP address'}), 400
+    if not re.fullmatch(r'[A-Za-z0-9]+', serial):
+        return jsonify({'error': 'Enter a valid printer serial number'}), 400
+    code = code or app.config['PRINTER_ACCESS_CODE']
+    if not code:
+        return jsonify({'error': 'Enter a printer access code'}), 400
+
+    settings = {'PRINTER_IP': ip, 'PRINTER_SERIAL': serial,
+                'PRINTER_ACCESS_CODE': code}
+    with printer_lock:
+        candidate = None
+        try:
+            candidate = bl.Printer(ip, code, serial, app.config['CAMERA_ENABLED'])
+            candidate.connect()
+            save_printer_settings(settings)
+        except Exception:
+            logger.exception('Unable to apply printer settings')
+            if candidate is not None:
+                try:
+                    candidate.disconnect()
+                except Exception:
+                    logger.exception('Unable to disconnect failed printer connection')
+            return jsonify({'error': 'Unable to save or connect to the printer'}), 500
+        previous = printer
+        app.config.update(settings)
+        printer = candidate
+        if previous is not None:
+            try:
+                previous.disconnect()
+            except Exception:
+                logger.exception('Unable to disconnect previous printer')
+    return jsonify({'success': True})
 
 def gcode_files_in_3mf(
         zipfile_path: str) -> list[str]:
@@ -60,7 +145,7 @@ def get_available_files():
     if not os.path.exists(files_dir):
         os.makedirs(files_dir)
         return []
-    
+
     files = []
     for filename in os.listdir(files_dir):
         ext = os.path.splitext(filename)[1].lower()
@@ -69,38 +154,49 @@ def get_available_files():
             filepath = os.path.join(files_dir, filename)
             basename, _ = os.path.splitext(filename)
 
+            # Parse basename: extract everything before "_Logo" and replace underscores with spaces
+            if "_Logo" in basename:
+                display_name = basename.split("_Logo")[0]
+            else:
+                display_name = basename
+            display_name = display_name.replace("_", " ")
+
             with open(filepath, "rb") as image_file:
                 encoded_string = base64.b64encode(image_file.read()).decode('utf-8')
                 files.append({
                     'name': basename + ".3mf",
+                    'display_name': display_name,
                     'image_data': encoded_string
                 })
-    
+
     return sorted(files, key=lambda x: x['name'])
 
 @app.route('/')
 def index():
     """Main kiosk interface"""
     # files = get_available_files()
-    # return render_template('index.html', 
-    #                      files=files, 
+    # return render_template('index.html',
+    #                      files=files,
     #                      ams_slots=app.config['AMS_SLOTS'])
     """Main kiosk interface"""
     files = get_available_files()
 
-    ams_hub = printer.ams_hub()
-    filament_trays = ams_hub[0].filament_trays
-    AMS_SLOTS = {}
-
-    for idx, tray in filament_trays.items():
-        slot_number = idx + 1
-        AMS_SLOTS[str(slot_number)] = {
-            'name': tray.tray_id_name,
-            'color': ("#" + tray.tray_color) if tray.tray_color else '#FFFFFF'  # Default to white if no color provided
-        }
-    return render_template('index.html', 
-                         files=files, 
-                         ams_slots=AMS_SLOTS)
+    ams_slots = app.config['AMS_SLOTS']
+    try:
+        ams_hub = get_printer().ams_hub()
+        filament_trays = ams_hub[0].filament_trays
+        ams_slots = {}
+        for idx, tray in filament_trays.items():
+            slot_number = idx + 1
+            ams_slots[str(slot_number)] = {
+                'name': tray.tray_id_name,
+                'color': ("#" + tray.tray_color) if tray.tray_color else '#FFFFFF'
+            }
+    except Exception:
+        logger.warning('Printer unavailable while rendering kiosk', exc_info=True)
+    return render_template('index.html',
+                         files=files,
+                         ams_slots=ams_slots)
 
 @app.route('/api/status')
 def get_status():
@@ -114,7 +210,7 @@ def get_status():
         light_state = printer.get_light_state()
         return jsonify({
             'success': True,
-            'status': {'print_state': status, 'nozzle_temp': nozzle_temp, 
+            'status': {'print_state': status, 'nozzle_temp': nozzle_temp,
                        'time_remaining': formatted_time_remaining, 'light_state': light_state}
         })
     except Exception as e:
@@ -138,7 +234,7 @@ def start_print():
                 'success': False,
                 'error': 'No filename provided'
             }), 400
-        
+
         # # Verify file exists
         # filepath = os.path.join(app.config['PRINT_FILES_DIR'], filename)
         # if not os.path.exists(filepath):
@@ -146,7 +242,7 @@ def start_print():
         #         'success': False,
         #         'error': 'File not found'
         #     }), 404
-                
+
         # Start print job
         # Note: You'll need to check the actual API method for printing
         # This is a placeholder - adjust based on actual API capabilities
@@ -171,12 +267,12 @@ def start_print():
 
         # The actual print command will depend on the API
         printer.start_print(os.path.basename(filename), 1, True, [ams_slot, -1, -1, -1, -1])
-        
+
         return jsonify({
             'success': True,
             'message': f'Print started: {basename}'
         })
-        
+
     except Exception as e:
         logger.error(f"Error starting print: {e}")
         return jsonify({
@@ -197,12 +293,12 @@ def control_light(action):
                 'success': False,
                 'error': 'Invalid action'
             }), 400
-        
+
         return jsonify({
             'success': True,
             'action': action
         })
-        
+
     except Exception as e:
         logger.error(f"Error controlling light: {e}")
         return jsonify({
@@ -215,12 +311,12 @@ def cancel_print():
     """Cancel current print job"""
     try:
         printer.stop_print()
-        
+
         return jsonify({
             'success': True,
             'message': 'Print cancelled'
         })
-        
+
     except Exception as e:
         logger.error(f"Error cancelling print: {e}")
         return jsonify({
@@ -229,5 +325,4 @@ def cancel_print():
         }), 500
 
 if __name__ == '__main__':
-    printer = get_printer()
     app.run(host='0.0.0.0', port=5000, debug=False)

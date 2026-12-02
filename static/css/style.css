@@ -137,6 +137,20 @@ h2 {
     display: block;
 }
 
+.file-display-name {
+    font-size: 0.75em;
+    color: #555;
+    margin-top: 8px;
+    line-height: 1.2;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    word-wrap: break-word;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+}
+
 .file-name {
     font-weight: 600;
     margin-bottom: 10px;
@@ -266,6 +280,57 @@ h2 {
 }
 
 /* Responsive Design */
+#settings-dialog {
+    width: min(90vw, 440px);
+    max-height: 90vh;
+    margin: auto;
+    padding: 28px;
+    border: 0;
+    border-radius: 16px;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35);
+}
+
+#settings-dialog::backdrop {
+    background: rgba(0, 0, 0, 0.6);
+}
+
+#settings-form {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+#settings-form h2 {
+    margin-bottom: 8px;
+}
+
+#settings-form label {
+    font-weight: 600;
+}
+
+#settings-form input {
+    width: 100%;
+    padding: 12px;
+    border: 1px solid #aaa;
+    border-radius: 8px;
+    font: inherit;
+}
+
+#settings-error {
+    color: #b00020;
+}
+
+.settings-actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 12px;
+}
+
+.settings-actions .btn {
+    flex: 1;
+    padding: 12px;
+}
+
 @media (max-width: 768px) {
     body {
         padding: 10px;
